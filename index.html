@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>График расстановки</title>
+<style>
+body{font-family:Arial,sans-serif;font-size:13px;margin:12px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+button{padding:6px 10px;cursor:pointer}
+h2{font-size:15px;margin:14px 0 4px}
+.sec{margin-bottom:6px}
+.sh{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-weight:bold}
+table{border-collapse:collapse;width:100%}
+td,th{border:1px solid #000;padding:2px 4px;text-align:center}
+td input,.sh input{border:none;background:transparent;width:100%;font:inherit;text-align:center;box-sizing:border-box}
+.sh input{border-bottom:1px solid #999;width:auto;text-align:left}
+.we{background:#bbb}
+.st-b{background:#ff9999!important}.st-v{background:#ffe680!important}.title{font-size:20px;font-weight:bold}
+@media print{.noprint{display:none}body{margin:0}}
+</style></head><body>
+<div class="bar noprint">
+ Дата начала: <input type="date" id="start"> Дней: <input type="number" id="days" min="1" max="14" style="width:50px">
+ <button onclick="addSec(false)">+ Участок (мастер)</button>
+ <button onclick="addSec(true)">+ Список «Отсутствуют»</button>
+ <button onclick="saveDay()">💾 Сохранить график на дату</button>
+ История: <select id="hist" onchange="openSnap(this.value)"></select>
+ <button onclick="delSnap()">Удалить снимок</button>
+ <button onclick="backup()">Резервная копия</button> <button onclick="document.getElementById('rf').click()">Загрузить копию</button><input type="file" id="rf" accept=".json" style="display:none" onchange="restore(this)">
+ <button onclick="exportXls()">Скачать Excel</button>
+ <button onclick="window.print()">Печать</button>
+ <button onclick="if(confirm('Сбросить всё?')){localStorage.removeItem('grafik');init(true)}">Сброс</button>
+</div>
+<div id="banner" class="noprint" style="background:#fffbcc;padding:6px;display:none"></div>
+<div class="title">На <input id="ondate" type="date" class="noprint"><span id="ontxt"></span></div>
+<datalist id="stl"><option value="Больничный"><option value="Выходной (по просьбе)"><option value="Отпуск"></datalist>
+<div id="app"></div>
+<script>
+const WD=['вс','пн','вт','ср','чв','пт','сб'];
+const W=(f,p,d)=>({fio:f,prof:p,shower:d,cells:{}});
+function def(){return {start:'2026-10-28',days:5,ondate:'2026-10-29',secs:[
+{master:'Савчук С.В.',phone:'',label:'ЭСПЦ День',time:'7.00 - 19.00',abs:false,workers:[W('Бродяной Ю.Н.','Сварщик','Стан 150'),W('Горбунов Д.В.','Газорезчик, ДГСД, тельферист','Стан 150'),W('Воронин Г.Ю.','Газорезчик, ДГСД, тельферист','ЛПЦ1'),W('Нетленов О.Е.','Слесарь','ЦРСО'),W('Гибадуллин Р.И.','Слесарь','ЦРСО'),W('Эшов Ш.Х.','Монтажник','ЦРМО'),W('Вальков А.М.','Сварщик','Стан 150'),W('Коряковский В.В.','Слесарь','АБК1 ЛПЦ2')]},
+{master:'Джайсанов А.А.',phone:'',label:'ЭСПЦ ночь',time:'19.00 - 7.00',abs:false,workers:[W('Искендеров И.Е.','Газорезчик','Обжимной'),W('Мигин М.В.','Слесарь, стропальщик','База'),W('Чирков С.В.','Газорезчик','ЦРСО'),W('Кубиков К.Н.','Слесарь, стропальщик','АБК1 ЛПЦ2'),W('Малетин М.Г.','Слесарь, сварщик, монтажник, и.о.мастера','АБК1 ЛПЦ2'),W('Смирнов Е.А.','Слесарь','Стан 150'),W('Садков А.С','Сварщик','Обжимной'),W('Комаров А.А.','Сварщик','ЦРСО')]},
+{master:'Пятигорский Д.С./Борисов А.А.',phone:'',label:'По запросу, в течении смены',time:'8.00 - 17.00 (Робот день)',abs:false,workers:[W('Похиленко С.В.','Сварщик, монтажник, газорезчик, ДГСД','ЦРСО'),W('Любой со стана','слесарь, стропальщик','')]},
+{master:'Кравченко Н.В. (нач. участка)',phone:'',label:'Стан 150 - 170',time:'ДЕНЬ 7.00 - 19.00',abs:false,workers:[W('Васильев Р.С.','Сварщик','ЦРСО'),W('Похиленко С.В.','Сварщик, монтажник, газорезчик, ДГСД','ЦРСО'),W('Квасков В.А.','Монтажник, электрик','ЦРСО'),W('Абысов И.А.','Слесарь','АБК ЦРПО'),W('Антонов М.В.','Слесарь, электрик','ЦРМО'),W('Иванов А.А.','Слесарь','АБК1 дворик'),W('Чернышов В.В.','Монтажник','ЦРМО'),W('Каландаров С.А.','Монтажник, стропальщик','ЦРСО')]},
+{master:'Джайсанов А.А.',phone:'',label:'ЦРМО1, РМЦ',time:'',abs:false,workers:[W('Соколов О.К.','Слесарь','ЦРМО'),W('Дженетов К.Э.','Слесарь, стропальщик','ЦРМО'),W('Лебедев А.А.','Сварщик','ЦРМО'),W('Зайцев С.С.','Сварщик, газорезчик','ЦРМО')]},
+{master:'',phone:'',label:'База',time:'',abs:false,workers:[]},
+{master:'Пименов В.В.',phone:'',label:'Радиальный отстойник',time:'7.00 - 19.00',abs:false,workers:[W('Жуков С.И.','Слесарь','АБК1 ЛПЦ2'),W('Притыкин Е.С.','Слесарь','Стан 150'),W('Трофименко А.А.','Газорезчик','АБК1 дворик'),W('Красильников А.С.','Слесарь, стропальщик','АБК1 ЛПЦ2'),W('Волокитин А.А.','Слесарь, газорезчик','ЛПЦ1'),W('Кокин С.Н.','Сварщик','Мартен')]},
+{master:'Шамин А.К.',phone:'',label:'Склад Кошта',time:'8.00 - 20.00',abs:false,workers:[W('Белущенко С.Ю.','Слесарь','ЦРСО'),W('Степанов А.М.','Слесарь','ЦРСО'),W('Серых А.С.','Сварщик, газорезчик','АБК1 ЛПЦ2')]},
+{master:'Борисов А.А./Дроздов А.В.',phone:'',label:'ЦОМ2',time:'',abs:false,workers:[W('Кулаков А.В.','Электрик','ЦРМО'),W('Назаров Д.Б.','Электрик','ЦРМО')]},
+{master:'',phone:'',label:'',time:'',abs:true,workers:[W('Хазяров П.Н.','Электромонтер, стропальщик, тельферист','ЛПЦ1'),W('Плотников Д.А.','Сварщик','')]}
+]}}
+let S;
+function init(reset){let s=!reset&&localStorage.getItem('grafik');S=s?JSON.parse(s):def();S.history=S.history||{};$('start').value=S.start;$('days').value=S.days;$('ondate').value=S.ondate;render()}
+const $=id=>document.getElementById(id);
+let viewing=null;
+function save(){if(viewing)return;S.start=$('start').value;S.days=+$('days').value||1;S.ondate=$('ondate').value;localStorage.setItem('grafik',JSON.stringify(S))}
+$('start').onchange=$('days').onchange=$('ondate').onchange=()=>{save();render()};
+function dates(){let r=[],d=new Date(S.start+'T00:00');for(let i=0;i<S.days;i++){let x=new Date(d);x.setDate(d.getDate()+i);r.push(x)}return r}
+const key=d=>d.toISOString?[d.getFullYear(),d.getMonth()+1,d.getDate()].join('-'):'';
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const ST=['Больничный','Выходной (по просьбе)','Отпуск'];
+const stc=v=>v=='Больничный'?'st-b':(v=='Выходной (по просьбе)'||v=='Отпуск')?'st-v':'';
+const isWe=d=>d.getDay()==0||d.getDay()==6;
+const kp=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function cellVal(sec,w,d){let k=key(d);if(k in w.cells)return w.cells[k];let p=(w.periods||[]).find(p=>kp(d)>=p.from&&kp(d)<=p.to);if(p)return p.type;return(sec.abs||isWe(d))?'':sec.label}
+function fmtOn(){if(!S.ondate)return'';let [y,m,d]=S.ondate.split('-');return ' '+d+'.'+m+'.'+y}
+function render(){hist();
+ $('ontxt').textContent=fmtOn().length?'':'';
+ let D=dates(),h='';
+ S.secs.forEach((sec,si)=>{
+  h+=`<div class="sec"><div class="sh">`+(sec.abs?'<span style="font-size:16px">Отсутствуют</span>':
+   `Мастер <input value="${esc(sec.master)}" placeholder="ФИО мастера" onchange="S.secs[${si}].master=this.value;save()">
+    Тел. <input value="${esc(sec.phone)}" placeholder="телефон" size="14" onchange="S.secs[${si}].phone=this.value;save()">
+    Участок <input value="${esc(sec.label)}" size="22" onchange="S.secs[${si}].label=this.value;save();render()">
+    Время <input value="${esc(sec.time)}" size="16" onchange="S.secs[${si}].time=this.value;save()">`)+
+   `<span class="noprint"><button onclick="addW(${si})">+ Рабочий</button> <button onclick="delSec(${si})">Удалить участок</button></span></div>
+   <table><tr><th>№</th><th>Фамилия И.О.</th><th>Профессия</th><th>Душевая</th>`+D.map(d=>`<th class="${isWe(d)?'we':''}">${WD[d.getDay()]}<br>${d.getDate()}</th>`).join('')+`<th class="noprint">Действия</th></tr>`;
+  sec.workers.forEach((w,wi)=>{
+   h+=`<tr><td>${wi+1}</td><td><input value="${esc(w.fio)}" onchange="S.secs[${si}].workers[${wi}].fio=this.value;save()"></td><td><input value="${esc(w.prof)}" onchange="S.secs[${si}].workers[${wi}].prof=this.value;save()"></td><td><input value="${esc(w.shower)}" onchange="S.secs[${si}].workers[${wi}].shower=this.value;save()"></td>`+
+   D.map(d=>`<td class="${isWe(d)?'we':''} ${stc(cellVal(sec,w,d))}"><input list="stl" value="${esc(cellVal(sec,w,d))}" onchange="S.secs[${si}].workers[${wi}].cells['${key(d)}']=this.value;this.parentNode.className=(this.parentNode.className.includes('we')?'we ':'')+stc(this.value);save()"></td>`).join('')+
+   `<td class="noprint">${perHtml(si,wi)}<button onclick="addP(${si},${wi})">Статус</button> <select onchange="mv(${si},${wi},this.value)"><option>перенести…</option>${S.secs.map((s,i)=>i==si?'':`<option value="${i}">${esc(s.abs?'Отсутствуют':s.label||s.master)}</option>`).join('')}</select> <button onclick="delW(${si},${wi})">✕</button></td></tr>`});
+  h+=`</table></div>`});
+ $('app').innerHTML=h}
+function addW(si){S.secs[si].workers.push(W('','',''));save();render()}
+function delW(si,wi){if(confirm('Удалить человека?')){S.secs[si].workers.splice(wi,1);save();render()}}
+function mv(si,wi,to){let w=S.secs[si].workers.splice(wi,1)[0];w.cells={};S.secs[+to].workers.push(w);save();render()}
+function addSec(abs){S.secs.push({master:'',phone:'',label:abs?'':'Новый участок',time:'',abs,workers:[]});save();render()}
+function delSec(si){if(confirm('Удалить участок целиком?')){S.secs.splice(si,1);save();render()}}
+function exportXls(){
+ save();let D=dates(),n=D.length+4,b='border:1px solid #000;',g='background:#bbb;',h='';
+ h+=`<tr><td colspan="${n}" style="font-size:18pt;font-weight:bold">На${fmtOn()}</td></tr>`;
+ S.secs.forEach(sec=>{
+  let t=sec.abs?'Отсутствуют':`Мастер ${sec.master} ${sec.phone?'тел. '+sec.phone:''} ${sec.label} ${sec.time}`;
+  h+=`<tr><td colspan="${n}" style="font-size:13pt;font-weight:bold">${esc(t)}</td></tr><tr style="font-weight:bold;text-align:center"><td style="${b}">№ п/п</td><td style="${b}">Фамилия И.О.</td><td style="${b}">Профессия</td><td style="${b}">Душевая</td>`+D.map(d=>`<td style="${b}${isWe(d)?g:''}">${WD[d.getDay()]} ${d.getDate()}</td>`).join('')+'</tr>';
+  sec.workers.forEach((w,i)=>{h+=`<tr><td style="${b}">${i+1}</td><td style="${b}">${esc(w.fio)}</td><td style="${b}">${esc(w.prof)}</td><td style="${b}">${esc(w.shower)}</td>`+D.map(d=>`<td style="${b}${isWe(d)?g:''}${stc(cellVal(sec,w,d))=='st-b'?'background:#ff9999;':stc(cellVal(sec,w,d))?'background:#ffe680;':''}">${esc(cellVal(sec,w,d))}</td>`).join('')+'</tr>'});
+  h+=`<tr><td colspan="${n}"></td></tr>`});
+ let doc=`<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body><table>${h}</table></body></html>`;
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+doc],{type:'application/vnd.ms-excel'}));a.download='grafik.xls';a.click()}
+const pd=s=>{let m=String(s||'').trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):null};
+const fd=s=>s.split('-').reverse().join('.');
+function perHtml(si,wi){return (S.secs[si].workers[wi].periods||[]).map((p,i)=>`<div style="font-size:11px"><a href="#" onclick="editP(${si},${wi},${i});return false" title="Изменить дату окончания">${esc(p.type)} ${fd(p.from)}–${fd(p.to)}</a> <a href="#" onclick="delP(${si},${wi},${i});return false">✕</a></div>`).join('')}
+function addP(si,wi){let t=prompt('Статус:\n1 — Больничный\n2 — Выходной (по просьбе)\n3 — Отпуск','1');if(!t)return;let type=ST[(+t||1)-1];if(!type)return;
+ let f=pd(prompt('С какой даты (ДД.ММ.ГГГГ):',fd(S.start)));let to=f&&pd(prompt('По какую дату включительно (ДД.ММ.ГГГГ):',fd(f)));
+ if(!f||!to||to<f){alert('Неверные даты');return}
+ let w=S.secs[si].workers[wi];(w.periods=w.periods||[]).push({type,from:f,to});for(let k in w.cells){}save();render()}
+function editP(si,wi,i){let p=S.secs[si].workers[wi].periods[i];let to=pd(prompt('Новая дата окончания (ДД.ММ.ГГГГ):',fd(p.to)));if(!to||to<p.from){return}p.to=to;save();render()}
+function delP(si,wi,i){S.secs[si].workers[wi].periods.splice(i,1);save();render()}
+function hist(){let k=Object.keys(S.history||{}).sort().reverse();$('hist').innerHTML='<option value="">— снимки —</option>'+k.map(d=>`<option value="${d}">${fd(d)}</option>`).join('');
+ let b=$('banner');if(viewing){b.style.display='block';b.innerHTML=`Просмотр сохранённого графика на ${fd(viewing)}. Изменения здесь не сохраняются. <button onclick="backCur()">Вернуться к текущему</button> <button onclick="makeCur()">Сделать текущим</button>`}else b.style.display='none'}
+function snap(){let c=JSON.parse(JSON.stringify(S));delete c.history;return c}
+function openSnap(d){if(!d)return;if(!viewing){window._cur=JSON.stringify(S)}let h0=S.history,sn=h0[d];S=JSON.parse(JSON.stringify(sn));S.history=h0;viewing=d;$('start').value=S.start;$('days').value=S.days;$('ondate').value=S.ondate;render()}
+function backCur(){S=JSON.parse(window._cur);viewing=null;$('start').value=S.start;$('days').value=S.days;$('ondate').value=S.ondate;render()}
+function makeCur(){viewing=null;save();render()}
+function saveDay(){if(viewing){alert('Сначала вернитесь к текущему графику.');return}save();if(!S.ondate){alert('Укажите дату «На ...»');return}
+ let ex=S.history[S.ondate];if(ex&&!confirm('Снимок на '+fd(S.ondate)+' уже есть. Перезаписать?'))return;
+ S.history[S.ondate]=snap();localStorage.setItem('grafik',JSON.stringify(S));render();alert('График сохранён на '+fd(S.ondate))}
+function delSnap(){let d=$('hist').value||viewing;if(!d||!S.history[d])return;if(!confirm('Удалить снимок '+fd(d)+'?'))return;
+ if(viewing)backCur();delete S.history[d];save();render()}
+function backup(){save();let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='grafik-backup.json';a.click()}
+function restore(inp){let f=inp.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(!d.secs)throw 0;viewing=null;S=d;S.history=S.history||{};$('start').value=S.start;$('days').value=S.days;$('ondate').value=S.ondate;save();render()}catch(e){alert('Неверный файл')}};r.readAsText(f);inp.value=''}
+init();
+</script></body></html>
